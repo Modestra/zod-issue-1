@@ -34,18 +34,33 @@ const schema = z.object({
     number: z.number().min(0),
 });
 
+const expendMapper = <T,>(ctx: z.core.$ZodCatchCtx) =>
+    (ctx.value as T) ?? undefined;
+
+const extendedSchema = schema
+    .extend({
+        text: schema.shape.text.optional().catch(expendMapper<string>),
+        number: schema.shape.number.optional().catch(expendMapper<number>),
+    })
+    .transform((values) => ({
+        text: values.text,
+        number: values.number,
+    }));
+
 type Values = { text?: string; number?: number };
-const values: Values = { number: -1 };
+const values: Values = { text: '', number: -1 };
 
 export default function App() {
     const [submitted, setSubmitted] = useState<Values | null>(null);
-    const initialValues = schema.parse(values);
+    const [extendedValues, setExtendedValues] = useState<Values>(
+        extendedSchema.parse(values)
+    );
     return (
         <Page>
             <Title>Пример формы</Title>
             <p>Введите текст и число.</p>
             <Formik
-                initialValues={initialValues}
+                initialValues={values}
                 validate={toFormikValidate(schema)}
                 onSubmit={(values) => setSubmitted(values)}
             >
