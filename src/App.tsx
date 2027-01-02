@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { toFormikValidate } from 'zod-formik-adapter';
 import { FormikTextField } from './components/FormikTextField';
 import { FormikNumberField } from './components/FormikNumberField';
+import { FormValidationProvider } from './components/FormProvider';
 
 const Page = styled('main')({
     'maxWidth': 440,
@@ -34,43 +35,54 @@ const schema = z.object({
     number: z.number().min(0),
 });
 
-const expendMapper = <T,>(ctx: z.core.$ZodCatchCtx) =>
-    (ctx.value as T) ?? undefined;
+export function parseInitialValues<T extends z.ZodObject<any>>(
+    schema: T,
+    values: Record<string, unknown>
+): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
 
-const extendedSchema = schema
-    .extend({
-        text: schema.shape.text.optional().catch(expendMapper<string>),
-        number: schema.shape.number.optional().catch(expendMapper<number>),
-    })
-    .transform((values) => ({
-        text: values.text,
-        number: values.number,
-    }));
+    for (const key of Object.keys(schema.shape)) {
+        const fieldSchema = schema.shape[key];
+        const rawValue = values[key];
+        const parsed = fieldSchema.safeParse(rawValue);
+
+        result[key] = parsed.success ? parsed.data : rawValue;
+    }
+
+    return result;
+}
 
 type Values = { text?: string; number?: number };
-const values: Values = { text: '', number: -1 };
+const values: Values = { number: -1 };
 
 export default function App() {
     const [submitted, setSubmitted] = useState<Values | null>(null);
-    const [extendedValues, setExtendedValues] = useState<Values>(
-        extendedSchema.parse(values)
-    );
     return (
         <Page>
             <Title>Пример формы</Title>
             <p>Введите текст и число.</p>
             <Formik
-                initialValues={values}
+                initialValues={parseInitialValues(schema, values)}
                 validate={toFormikValidate(schema)}
                 onSubmit={(values) => setSubmitted(values)}
             >
-                <StyledForm noValidate>
-                    <FormikTextField name='text' label='Текст' fullWidth />
-                    <FormikNumberField name='number' label='Число' fullWidth />
-                    <Button type='submit' variant='contained'>
-                        Отправить
-                    </Button>
-                </StyledForm>
+                <FormValidationProvider<Values>
+                    onValidationFail={() => {
+                        setSubmitted(null);
+                    }}
+                >
+                    <StyledForm noValidate>
+                        <FormikTextField name='text' label='Текст' fullWidth />
+                        <FormikNumberField
+                            name='number'
+                            label='Число'
+                            fullWidth
+                        />
+                        <Button type='submit' variant='contained'>
+                            Отправить
+                        </Button>
+                    </StyledForm>
+                </FormValidationProvider>
             </Formik>
             {submitted && (
                 <Result aria-label='Отправленные данные'>
